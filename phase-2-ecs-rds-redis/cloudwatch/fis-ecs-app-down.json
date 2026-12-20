@@ -1,0 +1,17 @@
+{
+  "AlarmName": "fis-ecs-app-down",
+  "AlarmDescription": "FIS stop condition: ALB healthy host count for fis-ecs-tg drops below 1",
+  "Namespace": "AWS/ApplicationELB",
+  "MetricName": "HealthyHostCount",
+  "Dimensions": [
+    { "Name": "TargetGroup", "Value": "<TARGET_GROUP_ARN>" },
+    { "Name": "LoadBalancer", "Value": "<ALB_ARN>" }
+  ],
+  "Statistic": "Minimum",
+  "Period": 60,
+  "EvaluationPeriods": 3,
+  "DatapointsToAlarm": 3,
+  "Threshold": 1,
+  "ComparisonOperator": "LessThanThreshold",
+  "TreatMissingData": "notBreaching"
+}

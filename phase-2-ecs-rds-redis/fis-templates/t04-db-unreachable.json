@@ -1,0 +1,41 @@
+{
+  "description": "T04: blackhole TCP 5432 egress (PostgreSQL) for 5 minutes. Confirm /status returns 503 with db: down, /health stays 200, and recovery on the next request after the fault ends.",
+  "roleArn": "arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-experiment",
+  "stopConditions": [
+    {
+      "source": "aws:cloudwatch:alarm",
+      "value": "arn:aws:cloudwatch:ap-southeast-1:<ACCOUNT_ID>:alarm:fis-ecs-app-down"
+    }
+  ],
+  "logConfiguration": {
+    "cloudWatchLogsConfiguration": {
+      "logGroupArn": "arn:aws:logs:ap-southeast-1:<ACCOUNT_ID>:log-group:/fis-ecs/experiments:*"
+    },
+    "logSchemaVersion": 1
+  },
+  "targets": {
+    "app-tasks": {
+      "resourceType": "aws:ecs:task",
+      "parameters": {
+        "cluster": "fis-ecs-cluster",
+        "service": "app"
+      },
+      "selectionMode": "ALL"
+    }
+  },
+  "actions": {
+    "db-blackhole": {
+      "actionId": "aws:ecs:task-network-blackhole-port",
+      "parameters": {
+        "duration": "PT5M",
+        "port": "5432",
+        "protocol": "tcp",
+        "trafficType": "egress",
+        "useEcsFaultInjectionEndpoints": "true",
+        "installDependencies": "true"
+      },
+      "targets": { "Tasks": "app-tasks" }
+    }
+  },
+  "tags": { "Name": "fis-ecs-t04-db-unreachable" }
+}

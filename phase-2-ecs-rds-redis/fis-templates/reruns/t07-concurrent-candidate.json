@@ -1,0 +1,53 @@
+{
+    "description":  "T07 rerun candidate: schedule forced RDS failover and one app-task stop at experiment start. Verify replacement application startup overlaps measured failover and correlate DB failures/recovery; concurrent scheduling does not guarantee overlap.",
+    "roleArn":  "arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-experiment",
+    "stopConditions":  [
+                           {
+                               "source":  "aws:cloudwatch:alarm",
+                               "value":  "arn:aws:cloudwatch:ap-southeast-1:<ACCOUNT_ID>:alarm:fis-ecs-app-down"
+                           }
+                       ],
+    "logConfiguration":  {
+                             "cloudWatchLogsConfiguration":  {
+                                                                 "logGroupArn":  "arn:aws:logs:ap-southeast-1:<ACCOUNT_ID>:log-group:/fis-ecs/experiments:*"
+                                                             },
+                             "logSchemaVersion":  1
+                         },
+    "targets":  {
+                    "rds":  {
+                                "resourceType":  "aws:rds:db",
+                                "selectionMode":  "ALL",
+                                "resourceTags":  {
+                                                     "Name":  "fis-ecs-db"
+                                                 }
+                            },
+                    "app-tasks":  {
+                                      "resourceType":  "aws:ecs:task",
+                                      "parameters":  {
+                                                         "cluster":  "fis-ecs-cluster",
+                                                         "service":  "app"
+                                                     },
+                                      "selectionMode":  "COUNT(1)"
+                                  }
+                },
+    "actions":  {
+                    "reboot-db":  {
+                                      "actionId":  "aws:rds:reboot-db-instances",
+                                      "parameters":  {
+                                                         "forceFailover":  "true"
+                                                     },
+                                      "targets":  {
+                                                      "DBInstances":  "rds"
+                                                  }
+                                  },
+                    "stop-app-task":  {
+                                          "actionId":  "aws:ecs:stop-task",
+                                          "targets":  {
+                                                          "Tasks":  "app-tasks"
+                                                      }
+                                      }
+                },
+    "tags":  {
+                 "Name":  "fis-ecs-t07-failover-new-task-rerun"
+             }
+}

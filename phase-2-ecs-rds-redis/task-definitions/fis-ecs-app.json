@@ -1,0 +1,62 @@
+{
+  "family": "fis-ecs-app",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "512",
+  "memory": "1024",
+  "pidMode": "task",
+  "enableFaultInjection": true,
+  "executionRoleArn": "arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-exec",
+  "taskRoleArn": "arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-task",
+  "containerDefinitions": [
+    {
+      "name": "app",
+      "image": "<ACCOUNT_ID>.dkr.ecr.ap-southeast-1.amazonaws.com/fis-ecs-app:latest",
+      "essential": true,
+      "portMappings": [{ "containerPort": 8080 }],
+      "environment": [
+        { "name": "SECRET_PROBE_ENABLED", "value": "true" },
+        { "name": "DB_HOST", "value": "<RDS_ENDPOINT_HOSTNAME>" },
+        { "name": "DB_NAME", "value": "appdb" },
+        { "name": "DB_USER", "value": "<MASTER_USERNAME>" },
+        { "name": "REDIS_HOST", "value": "redis.fis.local" },
+        { "name": "SECRET_ARN", "value": "<DB_SECRET_ARN>" }
+      ],
+      "secrets": [
+        { "name": "DB_PASSWORD", "valueFrom": "<DB_SECRET_ARN>:password::" }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/fis-ecs/app",
+          "awslogs-region": "ap-southeast-1",
+          "awslogs-stream-prefix": "app",
+          "awslogs-create-group": "true"
+        }
+      }
+    },
+    {
+      "name": "ssm-agent",
+      "image": "public.ecr.aws/amazon-ssm-agent/amazon-ssm-agent:latest",
+      "essential": false,
+      "cpu": 0,
+      "environment": [
+        { "name": "MANAGED_INSTANCE_ROLE_NAME", "value": "fis-ecs-managed-instance" }
+      ],
+      "command": [
+        "/bin/bash",
+        "-c",
+        "set -e; dnf upgrade -y; dnf install jq procps awscli -y; term_handler() { echo \"Deleting SSM activation $ACTIVATION_ID\"; if ! aws ssm delete-activation --activation-id $ACTIVATION_ID --region $ECS_TASK_REGION; then echo \"SSM activation $ACTIVATION_ID failed to be deleted\" 1>&2; fi; MANAGED_INSTANCE_ID=$(jq -e -r .ManagedInstanceID /var/lib/amazon/ssm/registration); echo \"Deregistering SSM Managed Instance $MANAGED_INSTANCE_ID\"; if ! aws ssm deregister-managed-instance --instance-id $MANAGED_INSTANCE_ID --region $ECS_TASK_REGION; then echo \"SSM Managed Instance $MANAGED_INSTANCE_ID failed to be deregistered\" 1>&2; fi; kill -SIGTERM $SSM_AGENT_PID; }; trap term_handler SIGTERM SIGINT; if [[ -z $MANAGED_INSTANCE_ROLE_NAME ]]; then echo \"Environment variable MANAGED_INSTANCE_ROLE_NAME not set, exiting\" 1>&2; exit 1; fi; if ! ps ax | grep amazon-ssm-agent | grep -v grep > /dev/null; then if [[ -n \"$ECS_CONTAINER_METADATA_URI_V4\" ]]; then echo \"Found ECS Container Metadata, running activation with metadata\"; TASK_METADATA=$(curl \"$ECS_CONTAINER_METADATA_URI_V4/task\"); ECS_TASK_AVAILABILITY_ZONE=$(echo $TASK_METADATA | jq -e -r '.AvailabilityZone'); ECS_TASK_ARN=$(echo $TASK_METADATA | jq -e -r '.TaskARN'); ECS_TASK_REGION=$(echo $ECS_TASK_AVAILABILITY_ZONE | sed 's/.$//'); echo \"Region: $ECS_TASK_REGION\"; echo \"Found ECS Task ARN: $ECS_TASK_ARN, Availability Zone: $ECS_TASK_AVAILABILITY_ZONE, Region: $ECS_TASK_REGION\"; CREATE_ACTIVATION_OUTPUT=$(aws ssm create-activation --iam-role $MANAGED_INSTANCE_ROLE_NAME --tags Key=ECS_TASK_AVAILABILITY_ZONE,Value=$ECS_TASK_AVAILABILITY_ZONE Key=ECS_TASK_ARN,Value=$ECS_TASK_ARN Key=FAULT_INJECTION_SIDECAR,Value=true --region $ECS_TASK_REGION); ACTIVATION_CODE=$(echo $CREATE_ACTIVATION_OUTPUT | jq -e -r .ActivationCode); ACTIVATION_ID=$(echo $CREATE_ACTIVATION_OUTPUT | jq -e -r .ActivationId); if ! amazon-ssm-agent -register -code $ACTIVATION_CODE -id $ACTIVATION_ID -region $ECS_TASK_REGION; then echo \"Failed to register with AWS Systems Manager (SSM), exiting\" 1>&2; exit 1; fi; amazon-ssm-agent & SSM_AGENT_PID=$!; wait $SSM_AGENT_PID; else echo \"ECS Container Metadata not found, exiting\" 1>&2; exit 1; fi; else echo \"SSM agent is already running, exiting\" 1>&2; exit 1; fi"
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/fis-ecs/ssm-agent",
+          "awslogs-region": "ap-southeast-1",
+          "awslogs-stream-prefix": "ssm-agent",
+          "awslogs-create-group": "true"
+        }
+      }
+    }
+  ]
+}

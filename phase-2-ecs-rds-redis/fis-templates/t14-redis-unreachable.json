@@ -1,0 +1,41 @@
+{
+  "description": "T14: blackhole TCP 6379 egress (Redis) for 5 minutes. Confirm /status shows redis: down, state: degraded, HTTP 200, and it recovers after the fault ends.",
+  "roleArn": "arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-experiment",
+  "stopConditions": [
+    {
+      "source": "aws:cloudwatch:alarm",
+      "value": "arn:aws:cloudwatch:ap-southeast-1:<ACCOUNT_ID>:alarm:fis-ecs-app-down"
+    }
+  ],
+  "logConfiguration": {
+    "cloudWatchLogsConfiguration": {
+      "logGroupArn": "arn:aws:logs:ap-southeast-1:<ACCOUNT_ID>:log-group:/fis-ecs/experiments:*"
+    },
+    "logSchemaVersion": 1
+  },
+  "targets": {
+    "app-tasks": {
+      "resourceType": "aws:ecs:task",
+      "parameters": {
+        "cluster": "fis-ecs-cluster",
+        "service": "app"
+      },
+      "selectionMode": "ALL"
+    }
+  },
+  "actions": {
+    "redis-blackhole": {
+      "actionId": "aws:ecs:task-network-blackhole-port",
+      "parameters": {
+        "duration": "PT5M",
+        "port": "6379",
+        "protocol": "tcp",
+        "trafficType": "egress",
+        "useEcsFaultInjectionEndpoints": "true",
+        "installDependencies": "true"
+      },
+      "targets": { "Tasks": "app-tasks" }
+    }
+  },
+  "tags": { "Name": "fis-ecs-t14-redis-unreachable" }
+}

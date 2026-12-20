@@ -1,0 +1,80 @@
+name: fis-app-lab-local
+
+x-app: &app
+  image: fis-app-lab-local:dev
+  build:
+    context: ..
+    dockerfile: app/Dockerfile
+  environment: &env
+    LAB_ENVIRONMENT: fis-app-lab-local
+    FAULT_LAB_ENABLED: "true"
+    FAULT_CONTROL_FILE: /control/active.json
+    DB_HOST: db
+    DB_PASSWORD: local-lab-only-password
+    REDIS_HOST: redis
+  volumes:
+    - control:/control:ro
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  healthcheck:
+    test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=2)"]
+    interval: 5s
+    timeout: 3s
+    retries: 12
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: labdb
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: local-lab-only-password
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U lab -d labdb"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    command: [redis-server, --save, "", --appendonly, "no"]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  app-a:
+    <<: *app
+    environment:
+      <<: *env
+      LAB_TASK_ID: local:app-a
+    ports:
+      - "127.0.0.1:18081:8080"
+  app-b:
+    <<: *app
+    environment:
+      <<: *env
+      LAB_TASK_ID: local:app-b
+    ports:
+      - "127.0.0.1:18082:8080"
+  tools:
+    image: fis-app-lab-local:dev
+    build:
+      context: ..
+      dockerfile: app/Dockerfile
+    profiles: [tools]
+    entrypoint: [python]
+    command: [scripts/control.py, --help]
+    volumes:
+      - control:/control
+      - ../evidence:/evidence
+    environment:
+      LAB_ENVIRONMENT: fis-app-lab-local
+
+volumes:
+  db-data:
+  control:

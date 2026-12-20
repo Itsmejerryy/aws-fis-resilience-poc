@@ -1,0 +1,31 @@
+{
+  "roleName": "fis-ecs-automation",
+  "description": "Assumed by the fis-ecs-deny-secret SSM Automation document (tests 9 and 10) to attach and remove the temporary secretsmanager deny policy on the app roles.",
+  "console": "IAM > Roles > Create role > Custom trust policy. Paste trustPolicy. Then Add inline policy > JSON for each entry in inlinePolicies.",
+  "trustPolicy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Effect": "Allow",
+        "Principal": { "Service": "ssm.amazonaws.com" },
+        "Action": "sts:AssumeRole"
+      }
+    ]
+  },
+  "managedPolicies": [],
+  "inlinePolicies": {
+    "fis-ecs-automation-deny-toggle": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": ["iam:PutRolePolicy", "iam:DeleteRolePolicy"],
+          "Resource": [
+            "arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-task",
+            "arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-exec"
+          ]
+        }
+      ]
+    }
+  }
+}

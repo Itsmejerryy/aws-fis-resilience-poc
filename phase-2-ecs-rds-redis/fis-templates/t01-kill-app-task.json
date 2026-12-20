@@ -1,0 +1,33 @@
+{
+  "description": "T01: stop one app task. Confirm the other task keeps answering and the replacement turns healthy; record time to healthy.",
+  "roleArn": "arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-experiment",
+  "stopConditions": [
+    {
+      "source": "aws:cloudwatch:alarm",
+      "value": "arn:aws:cloudwatch:ap-southeast-1:<ACCOUNT_ID>:alarm:fis-ecs-app-down"
+    }
+  ],
+  "logConfiguration": {
+    "cloudWatchLogsConfiguration": {
+      "logGroupArn": "arn:aws:logs:ap-southeast-1:<ACCOUNT_ID>:log-group:/fis-ecs/experiments:*"
+    },
+    "logSchemaVersion": 1
+  },
+  "targets": {
+    "app-tasks": {
+      "resourceType": "aws:ecs:task",
+      "parameters": {
+        "cluster": "fis-ecs-cluster",
+        "service": "app"
+      },
+      "selectionMode": "COUNT(1)"
+    }
+  },
+  "actions": {
+    "kill-app-task": {
+      "actionId": "aws:ecs:stop-task",
+      "targets": { "Tasks": "app-tasks" }
+    }
+  },
+  "tags": { "Name": "fis-ecs-t01-kill-app-task" }
+}

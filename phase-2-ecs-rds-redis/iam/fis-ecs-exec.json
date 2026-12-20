@@ -1,0 +1,40 @@
+{
+  "roleName": "fis-ecs-exec",
+  "description": "ECS task execution role: pulls the ECR image, reads DB secret at launch, writes logs.",
+  "console": "IAM > Roles > Create role > Custom trust policy. Paste trustPolicy. Attach managedPolicies. Then Add inline policy > JSON for each entry in inlinePolicies.",
+  "trustPolicy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Effect": "Allow",
+        "Principal": { "Service": "ecs-tasks.amazonaws.com" },
+        "Action": "sts:AssumeRole"
+      }
+    ]
+  },
+  "managedPolicies": [
+    "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+  ],
+  "inlinePolicies": {
+    "fis-ecs-exec-db-secret": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": ["secretsmanager:GetSecretValue"],
+          "Resource": ["<DB_SECRET_ARN>"]
+        }
+      ]
+    },
+    "fis-ecs-exec-log-groups": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": ["logs:CreateLogGroup"],
+          "Resource": ["arn:aws:logs:ap-southeast-1:<ACCOUNT_ID>:log-group:/fis-ecs/*"]
+        }
+      ]
+    }
+  }
+}

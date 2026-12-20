@@ -1,0 +1,192 @@
+{
+  "family": "fis-app-lab",
+  "requiresCompatibilities": [
+    "FARGATE"
+  ],
+  "networkMode": "awsvpc",
+  "cpu": "512",
+  "memory": "1024",
+  "runtimePlatform": {
+    "cpuArchitecture": "X86_64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "executionRoleArn": "arn:aws:iam::<ACCOUNT_ID>:role/fis-app-lab-exec",
+  "taskRoleArn": "arn:aws:iam::<ACCOUNT_ID>:role/fis-app-lab-task",
+  "containerDefinitions": [
+    {
+      "name": "db",
+      "image": "public.ecr.aws/docker/library/postgres:16-alpine",
+      "essential": true,
+      "environment": [
+        {
+          "name": "POSTGRES_DB",
+          "value": "labdb"
+        },
+        {
+          "name": "POSTGRES_USER",
+          "value": "lab"
+        }
+      ],
+      "secrets": [
+        {
+          "name": "POSTGRES_PASSWORD",
+          "valueFrom": "<DB_SECRET_ARN>"
+        }
+      ],
+      "healthCheck": {
+        "command": [
+          "CMD-SHELL",
+          "pg_isready -h 127.0.0.1 -U lab -d labdb"
+        ],
+        "interval": 5,
+        "timeout": 3,
+        "retries": 10,
+        "startPeriod": 10
+      },
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/fis-app-lab",
+          "awslogs-region": "ap-southeast-1",
+          "awslogs-create-group": "true",
+          "awslogs-stream-prefix": "db"
+        }
+      }
+    },
+    {
+      "name": "redis",
+      "image": "public.ecr.aws/docker/library/redis:7-alpine",
+      "essential": true,
+      "command": [
+        "redis-server",
+        "--bind",
+        "127.0.0.1",
+        "--save",
+        "",
+        "--appendonly",
+        "no"
+      ],
+      "healthCheck": {
+        "command": [
+          "CMD",
+          "redis-cli",
+          "ping"
+        ],
+        "interval": 5,
+        "timeout": 3,
+        "retries": 10
+      },
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/fis-app-lab",
+          "awslogs-region": "ap-southeast-1",
+          "awslogs-create-group": "true",
+          "awslogs-stream-prefix": "redis"
+        }
+      }
+    },
+    {
+      "name": "app",
+      "image": "<IMAGE_URI>",
+      "essential": true,
+      "dependsOn": [
+        {
+          "containerName": "db",
+          "condition": "HEALTHY"
+        },
+        {
+          "containerName": "redis",
+          "condition": "HEALTHY"
+        }
+      ],
+      "environment": [
+        {
+          "name": "LAB_ENVIRONMENT",
+          "value": "fis-app-lab-aws"
+        },
+        {
+          "name": "FAULT_LAB_ENABLED",
+          "value": "true"
+        },
+        {
+          "name": "FAULT_CONTROL_PARAMETER",
+          "value": "/fis-app-lab/control/active-fault"
+        },
+        {
+          "name": "DB_HOST",
+          "value": "127.0.0.1"
+        },
+        {
+          "name": "REDIS_HOST",
+          "value": "127.0.0.1"
+        },
+        {
+          "name": "AWS_REGION",
+          "value": "ap-southeast-1"
+        },
+        {
+          "name": "AWS_DEFAULT_REGION",
+          "value": "ap-southeast-1"
+        }
+      ],
+      "secrets": [
+        {
+          "name": "DB_PASSWORD",
+          "valueFrom": "<DB_SECRET_ARN>"
+        }
+      ],
+      "healthCheck": {
+        "command": [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"
+        ],
+        "interval": 5,
+        "timeout": 3,
+        "retries": 10,
+        "startPeriod": 15
+      },
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/fis-app-lab",
+          "awslogs-region": "ap-southeast-1",
+          "awslogs-create-group": "true",
+          "awslogs-stream-prefix": "app"
+        }
+      }
+    },
+    {
+      "name": "probe",
+      "image": "<IMAGE_URI>",
+      "essential": false,
+      "command": [
+        "python",
+        "/lab/scripts/probe.py"
+      ],
+      "dependsOn": [
+        {
+          "containerName": "app",
+          "condition": "HEALTHY"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/fis-app-lab",
+          "awslogs-region": "ap-southeast-1",
+          "awslogs-create-group": "true",
+          "awslogs-stream-prefix": "probe"
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "key": "Project",
+      "value": "fis-app-lab"
+    }
+  ]
+}

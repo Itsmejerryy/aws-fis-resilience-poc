@@ -1,0 +1,18 @@
+﻿{
+    "capturedDate":  "2026-12-01",
+    "purpose":  "Original baseline snapshot; not imported by the lab at runtime",
+    "files":  [
+                  {
+                      "source":  "kit/app/app.py",
+                      "sha256":  "44F394675256B817A8D7E03C3EE1EF31CDCDFDF4A7CBB19BC05D9AD41A1F3587"
+                  },
+                  {
+                      "source":  "kit/app/requirements.txt",
+                      "sha256":  "E1D1EDCB955BA4F6ECB9EA8FC3C10D4C086FF849B97695207E0774F535E0431D"
+                  },
+                  {
+                      "source":  "kit/app/Dockerfile",
+                      "sha256":  "3D6686E516A02F0EAC0DAA202C6FCA6D55F8BFAED38F4F9231954C1C3FE0963A"
+                  }
+              ]
+}

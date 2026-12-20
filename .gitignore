@@ -1,0 +1,20 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+
+# Filled-in configuration with real account values
+*.filled.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Run output
+evidence/*
+!evidence/.gitkeep
+*.log
+*.out
+*.pid

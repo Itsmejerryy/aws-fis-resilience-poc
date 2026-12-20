@@ -1,0 +1,41 @@
+{
+  "description": "T13: 200 ms latency + 50 ms jitter toward redis.fis.local for 5 minutes. Confirm redis_ms rises and status stays 200. If the console rejects the hostname in sources, resolve redis.fis.local to an IP and use that.",
+  "roleArn": "arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-experiment",
+  "stopConditions": [
+    {
+      "source": "aws:cloudwatch:alarm",
+      "value": "arn:aws:cloudwatch:ap-southeast-1:<ACCOUNT_ID>:alarm:fis-ecs-app-down"
+    }
+  ],
+  "logConfiguration": {
+    "cloudWatchLogsConfiguration": {
+      "logGroupArn": "arn:aws:logs:ap-southeast-1:<ACCOUNT_ID>:log-group:/fis-ecs/experiments:*"
+    },
+    "logSchemaVersion": 1
+  },
+  "targets": {
+    "app-tasks": {
+      "resourceType": "aws:ecs:task",
+      "parameters": {
+        "cluster": "fis-ecs-cluster",
+        "service": "app"
+      },
+      "selectionMode": "ALL"
+    }
+  },
+  "actions": {
+    "redis-latency": {
+      "actionId": "aws:ecs:task-network-latency",
+      "parameters": {
+        "duration": "PT5M",
+        "delayMilliseconds": "200",
+        "jitterMilliseconds": "50",
+        "sources": "redis.fis.local",
+        "useEcsFaultInjectionEndpoints": "true",
+        "installDependencies": "true"
+      },
+      "targets": { "Tasks": "app-tasks" }
+    }
+  },
+  "tags": { "Name": "fis-ecs-t13-redis-slow" }
+}

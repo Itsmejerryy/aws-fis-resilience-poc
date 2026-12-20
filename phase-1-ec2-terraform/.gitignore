@@ -1,0 +1,22 @@
+# Terraform
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars
+!terraform.tfvars.example
+
+# Generated secrets
+*.pem
+fis-poc-key.pem
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Collected POC evidence (local artifacts/screenshots; may contain instance IDs
+# and IPs). Remove this line or `git add -f` if you want to version it.
+evidence/

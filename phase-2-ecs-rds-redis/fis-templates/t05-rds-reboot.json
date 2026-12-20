@@ -1,0 +1,31 @@
+{
+  "description": "T05: reboot the RDS instance in place (no forced failover). Confirm the DB is down for a few minutes, then recovers with no app restart.",
+  "roleArn": "arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-experiment",
+  "stopConditions": [
+    {
+      "source": "aws:cloudwatch:alarm",
+      "value": "arn:aws:cloudwatch:ap-southeast-1:<ACCOUNT_ID>:alarm:fis-ecs-app-down"
+    }
+  ],
+  "logConfiguration": {
+    "cloudWatchLogsConfiguration": {
+      "logGroupArn": "arn:aws:logs:ap-southeast-1:<ACCOUNT_ID>:log-group:/fis-ecs/experiments:*"
+    },
+    "logSchemaVersion": 1
+  },
+  "targets": {
+    "rds": {
+      "resourceType": "aws:rds:db",
+      "selectionMode": "ALL",
+      "resourceTags": { "Name": "fis-ecs-db" }
+    }
+  },
+  "actions": {
+    "reboot-db": {
+      "actionId": "aws:rds:reboot-db-instances",
+      "parameters": { "forceFailover": "false" },
+      "targets": { "DBInstances": "rds" }
+    }
+  },
+  "tags": { "Name": "fis-ecs-t05-rds-reboot" }
+}

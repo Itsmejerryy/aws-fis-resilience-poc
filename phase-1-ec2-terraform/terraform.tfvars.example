@@ -1,0 +1,30 @@
+# Copy to terraform.tfvars and adjust as needed.
+
+region = "ap-southeast-1"
+project = "fis-poc"
+
+# Throwaway test instance (x86_64; intentionally not the sandbox's t4g type).
+instance_type = "t3.medium"
+
+# Reuse an EXISTING security group (Terraform will NOT create/modify/destroy it).
+# The instance launches in this SG's VPC. Ensure the SG allows:
+#   - inbound 443 from your VPN/operator range (to reach the app)
+#   - outbound HTTPS 443 (docker pull, CloudWatch, SSM)
+security_group_id = "sg-0123456789abcdef0"
+
+# App container + ports
+container_name = "fis-nginx"
+https_port     = 443
+http_port      = 80
+
+# Burstable CPU credits: "unlimited" (default) = no throttling; surplus billed
+# ONLY during the brief above-baseline burns (no standing charge). Destroy when done.
+# Use "standard" for $0 surplus (but throttles when credits run out).
+cpu_credits = "unlimited"
+
+# FIS durations (defaults match docs/COSTING.md)
+# kill_nginx_duration = "PT2M"
+# cpu_stress_seconds  = 120
+# cpu_stress_workers  = 0     # all vCPUs (safe under unlimited); set >=1 under standard
+# cpu_stress_duration = "PT3M"
+# stop_restart_after  = "PT5M"

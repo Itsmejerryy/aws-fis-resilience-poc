@@ -1,0 +1,38 @@
+{
+  "description": "T02: CPU stress at 80% for 5 minutes on all app tasks. Confirm /status stays 200 and note the highest response time.",
+  "roleArn": "arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-experiment",
+  "stopConditions": [
+    {
+      "source": "aws:cloudwatch:alarm",
+      "value": "arn:aws:cloudwatch:ap-southeast-1:<ACCOUNT_ID>:alarm:fis-ecs-app-down"
+    }
+  ],
+  "logConfiguration": {
+    "cloudWatchLogsConfiguration": {
+      "logGroupArn": "arn:aws:logs:ap-southeast-1:<ACCOUNT_ID>:log-group:/fis-ecs/experiments:*"
+    },
+    "logSchemaVersion": 1
+  },
+  "targets": {
+    "app-tasks": {
+      "resourceType": "aws:ecs:task",
+      "parameters": {
+        "cluster": "fis-ecs-cluster",
+        "service": "app"
+      },
+      "selectionMode": "ALL"
+    }
+  },
+  "actions": {
+    "cpu-stress": {
+      "actionId": "aws:ecs:task-cpu-stress",
+      "parameters": {
+        "duration": "PT5M",
+        "percent": "80",
+        "installDependencies": "true"
+      },
+      "targets": { "Tasks": "app-tasks" }
+    }
+  },
+  "tags": { "Name": "fis-ecs-t02-cpu-stress" }
+}

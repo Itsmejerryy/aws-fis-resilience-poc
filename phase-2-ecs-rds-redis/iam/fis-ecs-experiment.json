@@ -1,0 +1,55 @@
+{
+  "roleName": "fis-ecs-experiment",
+  "description": "FIS experiment role for all 14 templates. Select it under Service access in every experiment template.",
+  "console": "IAM > Roles > Create role > Custom trust policy. Paste trustPolicy. Attach managedPolicies. Then Add inline policy > JSON for each entry in inlinePolicies.",
+  "trustPolicy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Effect": "Allow",
+        "Principal": { "Service": "fis.amazonaws.com" },
+        "Action": "sts:AssumeRole"
+      }
+    ]
+  },
+  "managedPolicies": [
+    "arn:aws:iam::aws:policy/service-role/AWSFaultInjectionSimulatorECSAccess",
+    "arn:aws:iam::aws:policy/service-role/AWSFaultInjectionSimulatorRDSAccess",
+    "arn:aws:iam::aws:policy/service-role/AWSFaultInjectionSimulatorSSMAccess",
+    "arn:aws:iam::aws:policy/service-role/AWSFaultInjectionSimulatorNetworkAccess"
+  ],
+  "inlinePolicies": {
+    "fis-ecs-experiment-automation-and-logs": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": [
+            "ssm:StartAutomationExecution",
+            "ssm:StopAutomationExecution",
+            "ssm:GetAutomationExecution"
+          ],
+          "Resource": ["arn:aws:ssm:ap-southeast-1:<ACCOUNT_ID>:automation-execution/*"]
+        },
+        {
+          "Effect": "Allow",
+          "Action": ["iam:PassRole"],
+          "Resource": ["arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-automation"]
+        },
+        {
+          "Effect": "Allow",
+          "Action": [
+            "logs:CreateLogDelivery",
+            "logs:DeleteLogDelivery",
+            "logs:DescribeResourcePolicies",
+            "logs:DescribeLogGroups",
+            "logs:GetLogDelivery",
+            "logs:ListLogDeliveries",
+            "logs:PutResourcePolicy"
+          ],
+          "Resource": ["*"]
+        }
+      ]
+    }
+  }
+}

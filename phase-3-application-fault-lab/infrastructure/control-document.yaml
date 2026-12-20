@@ -1,0 +1,79 @@
+# Source of the SSM Automation document fis-app-lab-control.
+# Each '#__CONTROL_STEPS__' line is replaced by infrastructure/control_steps.py when
+# scripts/render_console_document.py writes kit/ssm/fis-app-lab-control.yaml (the file you paste).
+schemaVersion: '0.3'
+description: >-
+  Turns a code-level fault on for one fis-app-lab task, holds it, then turns it
+  off. Started by AWS FIS. Cancel (FIS stop) and failure both go to Disable.
+assumeRole: '{{ AutomationAssumeRole }}'
+parameters:
+  AutomationAssumeRole:
+    type: String
+    description: ARN of the fis-app-lab-automation role this runbook runs as (reads/writes the fault switch, lists lab tasks).
+    allowedPattern: '^arn:aws:iam::\d{12}:role/fis-app-lab-automation$'
+  Fault:
+    type: String
+    description: Which code-level fault the app injects. db_operation_exception raises a simulated DB error; processing_delay adds a wait.
+    allowedValues: [db_operation_exception, processing_delay]
+  Percentage:
+    type: String
+    description: Share of requests (1-100) on the target task that get the fault.
+    allowedPattern: '^([1-9]|[1-9][0-9]|100)$'
+  DelayMs:
+    type: String
+    description: Extra wait in milliseconds for processing_delay. Ignored by db_operation_exception.
+    default: '0'
+    allowedPattern: '^[0-9]{1,4}$'
+  DurationSeconds:
+    type: String
+    description: How long the fault stays on (10-999 seconds) before the Disable step turns it off.
+    default: '90'
+    allowedPattern: '^[1-9][0-9]{1,2}$'
+  TargetTaskArn:
+    type: String
+    description: ECS task to inject into. auto picks the running task in fis-app-lab-cluster whose ID sorts first; the other task stays normal.
+    default: auto
+    allowedPattern: '^(auto|arn:aws:ecs:[a-z0-9-]+:\d{12}:task/fis-app-lab-cluster/[0-9a-f]{32})$'
+mainSteps:
+  - name: Publish
+    action: aws:executeScript
+    onFailure: step:Disable
+    onCancel: step:Disable
+    inputs:
+      Runtime: python3.12
+      Handler: publish
+      InputPayload:
+        Cluster: fis-app-lab-cluster
+        ParameterName: /fis-app-lab/control/active-fault
+        RunId: '{{ automation:EXECUTION_ID }}'
+        Fault: '{{ Fault }}'
+        Percentage: '{{ Percentage }}'
+        DelayMs: '{{ DelayMs }}'
+        DurationSeconds: '{{ DurationSeconds }}'
+        TargetTaskArn: '{{ TargetTaskArn }}'
+      Script: |
+        #__CONTROL_STEPS__
+    outputs:
+      - {Name: TargetTaskArn, Selector: $.Payload.target_task_arn, Type: String}
+      - {Name: ExpiresAt, Selector: $.Payload.expires_at, Type: String}
+    nextStep: Hold
+  - name: Hold
+    action: aws:sleep
+    onFailure: step:Disable
+    onCancel: step:Disable
+    inputs:
+      Duration: 'PT{{ DurationSeconds }}S'
+    nextStep: Disable
+  - name: Disable
+    action: aws:executeScript
+    isEnd: true
+    inputs:
+      Runtime: python3.12
+      Handler: disable
+      InputPayload:
+        ParameterName: /fis-app-lab/control/active-fault
+        RunId: '{{ automation:EXECUTION_ID }}'
+      Script: |
+        #__CONTROL_STEPS__
+    outputs:
+      - {Name: Result, Selector: $.Payload.result, Type: String}

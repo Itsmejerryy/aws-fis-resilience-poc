@@ -1,0 +1,33 @@
+{
+  "description": "T11/T12 (shared template): stop the single Redis task. Confirm /status shows redis: down with state: degraded and HTTP 200, and Redis returns to ok on its own (ECS relaunches the task) with no app restart; record time to ok.",
+  "roleArn": "arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-experiment",
+  "stopConditions": [
+    {
+      "source": "aws:cloudwatch:alarm",
+      "value": "arn:aws:cloudwatch:ap-southeast-1:<ACCOUNT_ID>:alarm:fis-ecs-app-down"
+    }
+  ],
+  "logConfiguration": {
+    "cloudWatchLogsConfiguration": {
+      "logGroupArn": "arn:aws:logs:ap-southeast-1:<ACCOUNT_ID>:log-group:/fis-ecs/experiments:*"
+    },
+    "logSchemaVersion": 1
+  },
+  "targets": {
+    "redis-tasks": {
+      "resourceType": "aws:ecs:task",
+      "parameters": {
+        "cluster": "fis-ecs-cluster",
+        "service": "redis"
+      },
+      "selectionMode": "COUNT(1)"
+    }
+  },
+  "actions": {
+    "kill-redis": {
+      "actionId": "aws:ecs:stop-task",
+      "targets": { "Tasks": "redis-tasks" }
+    }
+  },
+  "tags": { "Name": "fis-ecs-t11-kill-redis" }
+}

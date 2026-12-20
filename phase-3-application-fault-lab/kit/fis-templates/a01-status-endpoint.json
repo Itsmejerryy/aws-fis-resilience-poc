@@ -1,0 +1,25 @@
+{
+  "description": "A01: code-level DB exception on the /status endpoint of one task, 100% of requests, 30 s. Confirm every /status call on the target returns 503 with db_origin simulated, /health on the same task stays 200 so ECS keeps it healthy, and the other task stays 200.",
+  "roleArn": "arn:aws:iam::<ACCOUNT_ID>:role/fis-app-lab-fis",
+  "stopConditions": [
+    {
+      "source": "none"
+    }
+  ],
+  "targets": {},
+  "actions": {
+    "inject-status-endpoint": {
+      "actionId": "aws:ssm:start-automation-execution",
+      "description": "Code-level fault switch via fis-app-lab-control",
+      "parameters": {
+        "documentArn": "arn:aws:ssm:ap-southeast-1:<ACCOUNT_ID>:document/fis-app-lab-control",
+        "documentParameters": "{\"AutomationAssumeRole\":\"arn:aws:iam::<ACCOUNT_ID>:role/fis-app-lab-automation\",\"Fault\":\"db_operation_exception\",\"Percentage\":\"100\",\"DelayMs\":\"0\",\"DurationSeconds\":\"30\",\"TargetTaskArn\":\"auto\"}",
+        "maxDuration": "PT2M"
+      }
+    }
+  },
+  "tags": {
+    "Name": "fis-app-lab-A01",
+    "Project": "fis-app-lab"
+  }
+}

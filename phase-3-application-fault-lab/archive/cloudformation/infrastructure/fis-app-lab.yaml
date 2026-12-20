@@ -1,0 +1,408 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  fis-app-lab - minimal AWS POC for code-level fault injection driven by AWS FIS
+  (application-code campaign A00-A03). Isolated from the T-series fis-ecs resources.
+  Deploy with scripts/Deploy-Lab.ps1, which embeds infrastructure/control_steps.py.
+
+Parameters:
+  ImageUri:
+    Type: String
+    Description: Lab image pinned by digest (set by Deploy-Lab.ps1).
+    AllowedPattern: '^\d{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/fis-app-lab@sha256:[0-9a-f]{64}$'
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: The default VPC (looked up by Deploy-Lab.ps1).
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Default-VPC public subnets; public IP is used for outbound only.
+
+Resources:
+  # ---------- logs, secret, fault switch ----------
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /fis-app-lab
+      RetentionInDays: 7
+
+  FisLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /fis-app-lab/fis-experiments
+      RetentionInDays: 7
+
+  DbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: fis-app-lab in-task PostgreSQL password (lab only)
+      GenerateSecretString:
+        PasswordLength: 24
+        ExcludePunctuation: true
+      Tags:
+        - {Key: Project, Value: fis-app-lab}
+
+  ControlParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /fis-app-lab/control/active-fault
+      Type: String
+      Description: Code-level fault switch read by every fis-app-lab worker every 2 s
+      Value: '{"schema_version":1,"environment":"fis-app-lab-aws","version":"initial","run_id":"initial","enabled":false}'
+      Tags:
+        Project: fis-app-lab
+
+  # ---------- network ----------
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: fis-app-lab-tasks
+      GroupDescription: fis-app-lab tasks - no inbound; outbound for ECR, logs, SSM, Secrets Manager
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: AWS APIs and image pulls}
+      Tags:
+        - {Key: Project, Value: fis-app-lab}
+
+  # ---------- IAM ----------
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: fis-app-lab-exec
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition: {StringEquals: {aws:SourceAccount: !Ref AWS::AccountId}}
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+      Policies:
+        - PolicyName: read-lab-db-secret
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - {Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: !Ref DbSecret}
+      Tags:
+        - {Key: Project, Value: fis-app-lab}
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: fis-app-lab-task
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition: {StringEquals: {aws:SourceAccount: !Ref AWS::AccountId}}
+      Policies:
+        - PolicyName: read-fault-switch
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ControlParameter}
+      Tags:
+        - {Key: Project, Value: fis-app-lab}
+
+  AutomationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: fis-app-lab-automation
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ssm.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition: {StringEquals: {aws:SourceAccount: !Ref AWS::AccountId}}
+      Policies:
+        - PolicyName: operate-fault-switch
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [ssm:GetParameter, ssm:PutParameter]
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ControlParameter}
+              - Effect: Allow
+                Action: ecs:ListTasks
+                Resource: '*'
+                Condition: {ArnEquals: {ecs:cluster: !GetAtt Cluster.Arn}}
+      Tags:
+        - {Key: Project, Value: fis-app-lab}
+
+  FisRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: fis-app-lab-fis
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: fis.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition: {StringEquals: {aws:SourceAccount: !Ref AWS::AccountId}}
+      Policies:
+        - PolicyName: run-lab-automation
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:StartAutomationExecution
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:automation-definition/fis-app-lab-control:*
+              - Effect: Allow
+                Action: [ssm:GetAutomationExecution, ssm:StopAutomationExecution]
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:automation-execution/*
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt AutomationRole.Arn
+                Condition: {StringEquals: {iam:PassedToService: ssm.amazonaws.com}}
+              - Effect: Allow
+                Action: [logs:CreateLogDelivery, logs:PutResourcePolicy,
+                         logs:DescribeResourcePolicies, logs:DescribeLogGroups]
+                Resource: '*'
+      Tags:
+        - {Key: Project, Value: fis-app-lab}
+
+  # ---------- ECS ----------
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: fis-app-lab-cluster
+      Tags:
+        - {Key: Project, Value: fis-app-lab}
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: fis-app-lab
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: '512'
+      Memory: '1024'
+      RuntimePlatform: {CpuArchitecture: X86_64, OperatingSystemFamily: LINUX}
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: db
+          Image: public.ecr.aws/docker/library/postgres:16-alpine
+          Essential: true
+          Environment:
+            - {Name: POSTGRES_DB, Value: labdb}
+            - {Name: POSTGRES_USER, Value: lab}
+          Secrets:
+            - {Name: POSTGRES_PASSWORD, ValueFrom: !Ref DbSecret}
+          HealthCheck:
+            Command: [CMD-SHELL, pg_isready -h 127.0.0.1 -U lab -d labdb]
+            Interval: 5
+            Timeout: 3
+            Retries: 10
+            StartPeriod: 10
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: {awslogs-group: !Ref LogGroup, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: db}
+        - Name: redis
+          Image: public.ecr.aws/docker/library/redis:7-alpine
+          Essential: true
+          Command: [redis-server, --bind, 127.0.0.1, --save, '', --appendonly, 'no']
+          HealthCheck:
+            Command: [CMD, redis-cli, ping]
+            Interval: 5
+            Timeout: 3
+            Retries: 10
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: {awslogs-group: !Ref LogGroup, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: redis}
+        - Name: app
+          Image: !Ref ImageUri
+          Essential: true
+          DependsOn:
+            - {ContainerName: db, Condition: HEALTHY}
+            - {ContainerName: redis, Condition: HEALTHY}
+          Environment:
+            - {Name: LAB_ENVIRONMENT, Value: fis-app-lab-aws}
+            - {Name: FAULT_LAB_ENABLED, Value: 'true'}
+            - {Name: FAULT_CONTROL_PARAMETER, Value: !Ref ControlParameter}
+            - {Name: DB_HOST, Value: 127.0.0.1}
+            - {Name: REDIS_HOST, Value: 127.0.0.1}
+            - {Name: AWS_REGION, Value: !Ref AWS::Region}
+            - {Name: AWS_DEFAULT_REGION, Value: !Ref AWS::Region}
+          Secrets:
+            - {Name: DB_PASSWORD, ValueFrom: !Ref DbSecret}
+          HealthCheck:
+            Command: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+            Interval: 5
+            Timeout: 3
+            Retries: 10
+            StartPeriod: 15
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: {awslogs-group: !Ref LogGroup, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: app}
+        - Name: probe
+          Image: !Ref ImageUri
+          Essential: false
+          Command: [python, /lab/scripts/probe.py]
+          DependsOn:
+            - {ContainerName: app, Condition: HEALTHY}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: {awslogs-group: !Ref LogGroup, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: probe}
+      Tags:
+        - {Key: Project, Value: fis-app-lab}
+
+  Service:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: fis-app-lab-service
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref TaskDefinition
+      LaunchType: FARGATE
+      DesiredCount: 2
+      PropagateTags: SERVICE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Ref SubnetIds
+          SecurityGroups: [!Ref TaskSecurityGroup]
+      Tags:
+        - {Key: Project, Value: fis-app-lab}
+
+  # ---------- SSM Automation: the code-level fault switch operator ----------
+  ControlDocument:
+    Type: AWS::SSM::Document
+    Properties:
+      Name: fis-app-lab-control
+      DocumentType: Automation
+      DocumentFormat: YAML
+      UpdateMethod: NewVersion
+      Tags:
+        - {Key: Project, Value: fis-app-lab}
+      Content:
+        schemaVersion: '0.3'
+        description: >-
+          Turns a code-level fault on for one fis-app-lab task, holds it, then turns it
+          off. Started by AWS FIS. Cancel (FIS stop) and failure both go to Disable.
+        assumeRole: '{{ AutomationAssumeRole }}'
+        parameters:
+          AutomationAssumeRole:
+            type: String
+            allowedPattern: '^arn:aws:iam::\d{12}:role/fis-app-lab-automation$'
+          Fault:
+            type: String
+            allowedValues: [db_operation_exception, processing_delay]
+          Percentage:
+            type: String
+            allowedPattern: '^([1-9]|[1-9][0-9]|100)$'
+          DelayMs:
+            type: String
+            default: '0'
+            allowedPattern: '^[0-9]{1,4}$'
+          DurationSeconds:
+            type: String
+            default: '90'
+            allowedPattern: '^[1-9][0-9]{1,2}$'
+          TargetTaskArn:
+            type: String
+            default: auto
+            allowedPattern: '^(auto|arn:aws:ecs:[a-z0-9-]+:\d{12}:task/fis-app-lab-cluster/[0-9a-f]{32})$'
+        mainSteps:
+          - name: Publish
+            action: aws:executeScript
+            onFailure: step:Disable
+            onCancel: step:Disable
+            inputs:
+              Runtime: python3.11
+              Handler: publish
+              InputPayload:
+                Cluster: fis-app-lab-cluster
+                ParameterName: !Ref ControlParameter
+                RunId: '{{ automation:EXECUTION_ID }}'
+                Fault: '{{ Fault }}'
+                Percentage: '{{ Percentage }}'
+                DelayMs: '{{ DelayMs }}'
+                DurationSeconds: '{{ DurationSeconds }}'
+                TargetTaskArn: '{{ TargetTaskArn }}'
+              Script: |
+                #__CONTROL_STEPS__
+            outputs:
+              - {Name: TargetTaskArn, Selector: $.Payload.target_task_arn, Type: String}
+              - {Name: ExpiresAt, Selector: $.Payload.expires_at, Type: String}
+            nextStep: Hold
+          - name: Hold
+            action: aws:sleep
+            onFailure: step:Disable
+            onCancel: step:Disable
+            inputs:
+              Duration: 'PT{{ DurationSeconds }}S'
+            nextStep: Disable
+          - name: Disable
+            action: aws:executeScript
+            isEnd: true
+            inputs:
+              Runtime: python3.11
+              Handler: disable
+              InputPayload:
+                ParameterName: !Ref ControlParameter
+                RunId: '{{ automation:EXECUTION_ID }}'
+              Script: |
+                #__CONTROL_STEPS__
+            outputs:
+              - {Name: Result, Selector: $.Payload.result, Type: String}
+
+  # ---------- FIS experiment templates ----------
+  A01Template:
+    Type: AWS::FIS::ExperimentTemplate
+    Properties:
+      Description: A01 - simulated DB-operation exception in app code, 50% of requests, one task, 90 s
+      RoleArn: !GetAtt FisRole.Arn
+      Targets: {}
+      StopConditions:
+        - Source: none
+      Actions:
+        inject-db-exception:
+          ActionId: aws:ssm:start-automation-execution
+          Description: Code-level fault switch via fis-app-lab-control
+          Parameters:
+            documentArn: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:document/${ControlDocument}
+            documentParameters: !Sub '{"AutomationAssumeRole":"${AutomationRole.Arn}","Fault":"db_operation_exception","Percentage":"50","DelayMs":"0","DurationSeconds":"90","TargetTaskArn":"auto"}'
+            maxDuration: PT4M
+      LogConfiguration:
+        LogSchemaVersion: 2
+        CloudWatchLogsConfiguration: {LogGroupArn: !GetAtt FisLogGroup.Arn}
+      Tags:
+        Name: fis-app-lab-A01
+        Project: fis-app-lab
+
+  A02Template:
+    Type: AWS::FIS::ExperimentTemplate
+    Properties:
+      Description: A02 - 500 ms processing delay in app code, 50% of requests, one task, 90 s
+      RoleArn: !GetAtt FisRole.Arn
+      Targets: {}
+      StopConditions:
+        - Source: none
+      Actions:
+        inject-processing-delay:
+          ActionId: aws:ssm:start-automation-execution
+          Description: Code-level fault switch via fis-app-lab-control
+          Parameters:
+            documentArn: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:document/${ControlDocument}
+            documentParameters: !Sub '{"AutomationAssumeRole":"${AutomationRole.Arn}","Fault":"processing_delay","Percentage":"50","DelayMs":"500","DurationSeconds":"90","TargetTaskArn":"auto"}'
+            maxDuration: PT4M
+      LogConfiguration:
+        LogSchemaVersion: 2
+        CloudWatchLogsConfiguration: {LogGroupArn: !GetAtt FisLogGroup.Arn}
+      Tags:
+        Name: fis-app-lab-A02
+        Project: fis-app-lab
+
+Outputs:
+  ClusterName: {Value: !Ref Cluster}
+  ServiceName: {Value: !GetAtt Service.Name}
+  ControlParameterName: {Value: !Ref ControlParameter}
+  ControlDocumentName: {Value: !Ref ControlDocument}
+  A01TemplateId: {Value: !Ref A01Template}
+  A02TemplateId: {Value: !Ref A02Template}
+  LogGroupName: {Value: !Ref LogGroup}

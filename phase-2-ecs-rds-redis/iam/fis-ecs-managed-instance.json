@@ -1,0 +1,30 @@
+{
+  "roleName": "fis-ecs-managed-instance",
+  "description": "Role the SSM Agent sidecar assumes after registering as an SSM managed instance (set via MANAGED_INSTANCE_ROLE_NAME in the sidecar container definition).",
+  "console": "IAM > Roles > Create role > Custom trust policy. Paste trustPolicy. Attach managedPolicies. Then Add inline policy > JSON for each entry in inlinePolicies.",
+  "trustPolicy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Effect": "Allow",
+        "Principal": { "Service": "ssm.amazonaws.com" },
+        "Action": "sts:AssumeRole"
+      }
+    ]
+  },
+  "managedPolicies": [
+    "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+  ],
+  "inlinePolicies": {
+    "fis-ecs-managed-instance-cleanup": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": ["ssm:DeleteActivation", "ssm:DeregisterManagedInstance"],
+          "Resource": ["*"]
+        }
+      ]
+    }
+  }
+}

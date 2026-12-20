@@ -1,0 +1,43 @@
+{
+  "roleName": "fis-ecs-task",
+  "description": "App task role. The SSM Agent sidecar uses these credentials (via the AWS CLI in its startup command) to register itself as a managed instance. The secretsmanager:GetSecretValue grant enables the app's periodic runtime secret fetch, which makes FIS tests 8 and 9 meaningful.",
+  "console": "IAM > Roles > Create role > Custom trust policy. Paste trustPolicy. Then Add inline policy > JSON for each entry in inlinePolicies.",
+  "trustPolicy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Effect": "Allow",
+        "Principal": { "Service": "ecs-tasks.amazonaws.com" },
+        "Action": "sts:AssumeRole"
+      }
+    ]
+  },
+  "managedPolicies": [],
+  "inlinePolicies": {
+    "fis-ecs-task-ssm-sidecar": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": [
+            "ssm:CreateActivation",
+            "ssm:AddTagsToResource",
+            "ssm:DeleteActivation",
+            "ssm:DeregisterManagedInstance"
+          ],
+          "Resource": ["*"]
+        },
+        {
+          "Effect": "Allow",
+          "Action": ["iam:PassRole"],
+          "Resource": ["arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-managed-instance"]
+        },
+        {
+          "Effect": "Allow",
+          "Action": ["secretsmanager:GetSecretValue"],
+          "Resource": ["<DB_SECRET_ARN>"]
+        }
+      ]
+    }
+  }
+}

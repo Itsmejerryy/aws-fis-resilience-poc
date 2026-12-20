@@ -1,0 +1,41 @@
+{
+  "description": "T03: 200 ms latency + 50 ms jitter toward the RDS endpoint for 5 minutes. Confirm db_ms rises, status stays 200, no task leaves the target group. If the console rejects the hostname in sources, replace it with the RDS IP. Repeat at 500 ms to find where the app flips to db: down.",
+  "roleArn": "arn:aws:iam::<ACCOUNT_ID>:role/fis-ecs-experiment",
+  "stopConditions": [
+    {
+      "source": "aws:cloudwatch:alarm",
+      "value": "arn:aws:cloudwatch:ap-southeast-1:<ACCOUNT_ID>:alarm:fis-ecs-app-down"
+    }
+  ],
+  "logConfiguration": {
+    "cloudWatchLogsConfiguration": {
+      "logGroupArn": "arn:aws:logs:ap-southeast-1:<ACCOUNT_ID>:log-group:/fis-ecs/experiments:*"
+    },
+    "logSchemaVersion": 1
+  },
+  "targets": {
+    "app-tasks": {
+      "resourceType": "aws:ecs:task",
+      "parameters": {
+        "cluster": "fis-ecs-cluster",
+        "service": "app"
+      },
+      "selectionMode": "ALL"
+    }
+  },
+  "actions": {
+    "db-latency": {
+      "actionId": "aws:ecs:task-network-latency",
+      "parameters": {
+        "duration": "PT5M",
+        "delayMilliseconds": "200",
+        "jitterMilliseconds": "50",
+        "sources": "<RDS_ENDPOINT_HOSTNAME>",
+        "useEcsFaultInjectionEndpoints": "true",
+        "installDependencies": "true"
+      },
+      "targets": { "Tasks": "app-tasks" }
+    }
+  },
+  "tags": { "Name": "fis-ecs-t03-db-slow" }
+}

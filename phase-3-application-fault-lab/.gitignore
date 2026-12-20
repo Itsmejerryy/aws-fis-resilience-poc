@@ -1,0 +1,7 @@
+evidence/*/
+!evidence/.gitkeep
+__pycache__/
+*.pyc
+.env
+infrastructure/.build/
+kit/**/*.filled.json
