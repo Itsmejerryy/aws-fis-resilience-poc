@@ -110,7 +110,7 @@ I also wrote a cost model for the program. FIS costs **$0.10 per action-minute**
 
 ### Architecture
 
-![AWS architecture for the FIS ECS resilience experiments](assets/fis-ecs-architecture.png)
+![AWS architecture for the FIS ECS resilience experiments](assets/fis-ecs-architecture.svg)
 
 *Application infrastructure (left) and experiment infrastructure (right).*
 

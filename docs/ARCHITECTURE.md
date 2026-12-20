@@ -94,9 +94,9 @@ Source: [`phase-1-ec2-terraform/`](../phase-1-ec2-terraform/)
 
 ### 3.1 Workload topology
 
-![Phase 2 AWS architecture](assets/fis-ecs-architecture.png)
+![Phase 2 AWS architecture](assets/fis-ecs-architecture.svg)
 
-*Application infrastructure (left) and experiment infrastructure (right). The editable source is [assets/fis-ecs-architecture.svg](assets/fis-ecs-architecture.svg).*
+*Application infrastructure (left) and experiment infrastructure (right). Also available as a [PNG](assets/fis-ecs-architecture.png); the SVG can be opened and edited in draw.io.*
 
 ```mermaid
 flowchart TB

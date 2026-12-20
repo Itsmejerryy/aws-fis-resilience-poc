@@ -23,7 +23,7 @@ A proof of concept that tests how a containerized AWS application behaves when i
 
 ## Architecture
 
-![Phase 2 architecture](docs/assets/fis-ecs-architecture.png)
+![Phase 2 architecture](docs/assets/fis-ecs-architecture.svg)
 
 ```mermaid
 flowchart LR
